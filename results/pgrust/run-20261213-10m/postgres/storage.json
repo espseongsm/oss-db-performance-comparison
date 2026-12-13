@@ -1,0 +1,11 @@
+{
+  "engine": "postgres",
+  "rows": 10000000,
+  "paths": {
+    "/var/lib/postgresql/data": 3063046144
+  },
+  "total_bytes": 3063046144,
+  "total_gb": 3.063046144,
+  "total_gib": 2.8526840209960938,
+  "note": "Measured immediately before the engine volume is purged."
+}

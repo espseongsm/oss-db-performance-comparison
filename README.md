@@ -2,6 +2,19 @@
 
 ClickHouse, DuckDB, SQLite, PostgreSQL을 동일한 결정론적 데이터와 쿼리로 순차 비교한다.
 
+## PostgreSQL vs pgrust (측정 2026-12-13)
+
+[pgrust](https://github.com/malisper/pgrust)는 PostgreSQL을 Rust로 다시 만든 Postgres 호환 DB다(v0.4-beta).
+기존 4개 SQL 쿼리와 1,000만 행으로 PostgreSQL 17.5, pgrust 행 저장, pgrust 열 저장(`pgrcolumnar`)을 비교했다.
+세 경로 모두 4 CPU · 8 GiB이며 PostgreSQL은 그 자원에 맞게 튜닝했다. 네 쿼리의 결과 체크섬은 모두 같았다.
+**pgrust는 1.3~3.0배 빨랐다**(점 조회 제외). [리포트](results/pgrust/run-20261213-10m/report.md) · [그림](results/pgrust/run-20261213-10m/mean-sd.png).
+
+```bash
+python3 main.py --engine postgres --engine pgrust --engine pgrust-columnar \
+  --rows 10000000 --runs 30 --output-dir results/pgrust/<new-run>
+uv run --no-sync python scripts/pgrust_report.py results/pgrust/<new-run>
+```
+
 ## 로컬 pandas·DuckDB와 Snowflake 크기별 비교·Doris 참조 결과
 
 사용자가 요청한 새 비교는 로컬에서 Parquet를 읽는 pandas·DuckDB와, 같은 데이터를
