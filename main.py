@@ -16,12 +16,15 @@ ROOT = Path(__file__).resolve().parent
 COMPOSE_FILE = ROOT / "docker-compose.yml"
 PROJECT_NAME = "db-performance-comparison"
 ENGINES = ("clickhouse", "duckdb", "sqlite", "postgres")
-AVAILABLE_ENGINES = (*ENGINES, "doris")
+PGRUST_ENGINES = ("pgrust", "pgrust-columnar")
+AVAILABLE_ENGINES = (*ENGINES, "doris", *PGRUST_ENGINES)
 ENGINE_VOLUMES = {
     "clickhouse": (f"{PROJECT_NAME}_clickhouse_data", f"{PROJECT_NAME}_clickhouse_logs"),
     "duckdb": (f"{PROJECT_NAME}_duckdb_data",),
     "sqlite": (f"{PROJECT_NAME}_sqlite_data",),
     "postgres": (f"{PROJECT_NAME}_postgres_data",),
+    "pgrust": (f"{PROJECT_NAME}_pgrust_data",),
+    "pgrust-columnar": (f"{PROJECT_NAME}_pgrust_columnar_data",),
     "doris": tuple(
         f"{PROJECT_NAME}_{name}"
         for name in ("doris_data", "doris_meta", "doris_be_logs", "doris_fe_logs")
@@ -32,6 +35,8 @@ STORAGE_PATHS = {
     "duckdb": ("duckdb", "/data/duckdb"),
     "sqlite": ("sqlite", "/data/sqlite"),
     "postgres": ("postgres", "/var/lib/postgresql/data"),
+    "pgrust": ("pgrust", "/var/lib/postgresql/data"),
+    "pgrust-columnar": ("pgrust-columnar", "/var/lib/postgresql/data"),
     "doris": (
         "doris",
         "/opt/apache-doris/be/storage",
@@ -125,7 +130,7 @@ def worker(
 
 
 def services_for(engine: str) -> tuple[str, ...]:
-    if engine in ("postgres", "clickhouse", "doris"):
+    if engine in ("postgres", "clickhouse", "doris", *PGRUST_ENGINES):
         return ("runner", engine)
     return (engine,)
 

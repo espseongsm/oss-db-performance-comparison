@@ -1,5 +1,14 @@
 # DB Performance Comparison PRD
 
+## PostgreSQL vs pgrust 비교 (2026-12-13)
+
+- 사용자 요청: PostgreSQL과 Rust로 다시 만든 pgrust의 속도를 같은 데이터·쿼리로 비교한다.
+- 엔진 `pgrust`(행 저장)와 `pgrust-columnar`(`USING pgrcolumnar`)를 추가한다. 둘 다 `malisper/pgrust:v0.4-beta` 이미지와 PostgreSQL SQL 방언을 쓴다. 기본 실행 엔진 목록은 바꾸지 않는다.
+- 공정성: PostgreSQL·pgrust 컨테이너 모두 `PG_CPUS`(기본 4) · `PG_MEMORY`(기본 8g). PostgreSQL은 그 자원에 맞춘 `shared_buffers`·`work_mem`·병렬 설정을 쓴다. pgrust는 기본 설정이다.
+- 결과 정합성: 세 경로의 쿼리별 결과 체크섬이 같아야 한다. `scripts/pgrust_report.py`가 체크섬 일치, 평균 ± 표본 SD, PostgreSQL 대비 배율 표와 PNG를 만든다.
+- 완료: 1,000만 행 · 쿼리당 30회. [리포트](results/pgrust/run-20261213-10m/report.md). 조건 캐시를 끈 열 저장 재측정도 보존한다.
+- 제외: 1억 행 이상, 동시성, `pgbench` 트랜잭션, 적재 시간 측정.
+
 ## 로컬 2개·Snowflake 4개 크기 비교 (측정 2026-09-09, 검수 2026-09-10)
 
 - 사용자 요청: pandas·DuckDB는 로컬 Parquet를 처리하고 Snowflake는 X-Small·Small·Medium·Large에서 같은 적재 테이블을 처리한다. 이전의 10억 행 확장은 이 실험으로 이어간다.

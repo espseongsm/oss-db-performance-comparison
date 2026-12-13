@@ -39,6 +39,24 @@ services:
 
   postgres:
     image: postgres:17.5
+    # Same CPU/RAM as pgrust, with settings sized for that budget.
+    cpus: ${PG_CPUS:-4}
+    mem_limit: ${PG_MEMORY:-8g}
+    shm_size: 1g
+    command:
+      - postgres
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - effective_cache_size=6GB
+      - -c
+      - work_mem=64MB
+      - -c
+      - max_worker_processes=8
+      - -c
+      - max_parallel_workers=4
+      - -c
+      - max_parallel_workers_per_gather=4
     environment:
       POSTGRES_USER: benchmark
       POSTGRES_PASSWORD: benchmark
@@ -52,6 +70,31 @@ services:
       retries: 30
     networks:
       - benchmark
+
+  pgrust: &pgrust
+    # Postgres 18-compatible rewrite in Rust; it sizes its own memory budget.
+    image: malisper/pgrust:v0.4-beta
+    cpus: ${PG_CPUS:-4}
+    mem_limit: ${PG_MEMORY:-8g}
+    shm_size: 1g
+    environment:
+      POSTGRES_USER: benchmark
+      POSTGRES_PASSWORD: benchmark
+      POSTGRES_DB: benchmark
+    volumes:
+      - pgrust_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U benchmark -d benchmark"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks:
+      - benchmark
+
+  pgrust-columnar:
+    <<: *pgrust
+    volumes:
+      - pgrust_columnar_data:/var/lib/postgresql/data
 
   clickhouse:
     image: clickhouse/clickhouse-server:25.3
@@ -95,6 +138,8 @@ volumes:
   duckdb_data:
   sqlite_data:
   postgres_data:
+  pgrust_data:
+  pgrust_columnar_data:
   clickhouse_data:
   clickhouse_logs:
   doris_data:

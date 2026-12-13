@@ -1,0 +1,11 @@
+{
+  "engine": "pgrust-columnar",
+  "rows": 10000000,
+  "paths": {
+    "/var/lib/postgresql/data": 75714560
+  },
+  "total_bytes": 75714560,
+  "total_gb": 0.07571456,
+  "total_gib": 0.07051467895507812,
+  "note": "Measured immediately before the engine volume is purged."
+}

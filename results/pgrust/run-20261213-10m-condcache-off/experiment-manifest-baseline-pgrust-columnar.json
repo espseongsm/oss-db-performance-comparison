@@ -1,0 +1,10 @@
+{
+  "completed_at": "2026-12-13T13:01:36.542401+00:00",
+  "rows": 10000000,
+  "runs": 30,
+  "engines": [
+    "pgrust-columnar"
+  ],
+  "sequential": true,
+  "purge_data_after_engine": false
+}

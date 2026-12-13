@@ -1,5 +1,14 @@
 # Daily Development Report
 
+## 2026-12-13 — PostgreSQL vs pgrust 비교 추가
+
+- 사용자 요청에 따라 Rust로 다시 만든 Postgres 호환 DB인 pgrust(v0.4-beta)를 기존 SQL 벤치마크에 추가했다. 엔진은 `pgrust`(행 저장)와 `pgrust-columnar`(열 저장) 두 개다.
+- `engine_worker.py`는 세 엔진에 같은 PostgreSQL 방언을 쓰고, 접속 호스트를 엔진 이름으로 정한다. 열 저장은 접근 방법을 한 번 등록한 뒤 `USING pgrcolumnar`로 테이블을 만든다.
+- `docker-compose.yml`: PostgreSQL에 4 CPU · 8 GiB 한도와 그에 맞는 튜닝을 넣고, pgrust 서비스 두 개를 같은 한도로 추가했다. 이전 PostgreSQL 결과는 한도 없이 기본 설정으로 측정되었다.
+- 파일럿(1만 행)과 본 측정(1,000만 행 × 30회)이 통과했다. 세 경로의 체크섬이 모두 같았다. pgrust는 1.3~3.0배 빨랐고(점 조회 제외), 열 저장 크기는 0.07 GiB였다.
+- 열 저장 점 조회 0.1ms가 캐시 효과인지 `pgrust.condition_cache = off`로 확인했다. 결과는 같았고, zone map 효과로 해석했다.
+- 기존 실패 테스트 2개(`test_financebench.py`)는 변경 전에도 실패했다. 나머지 139개는 통과했다.
+
 ## 2026-10-07 — Snowflake 크기별 보고서에 저장된 Doris 결과 추가
 
 - 사용자 요청에 따라 `results/warehouse-sweep/run-20260909T045918099704Z/report.md`를 확장한다. 기존 pandas·DuckDB·Snowflake 4개 DW의 3,600회와 10월 6일 Doris 전처리 360회를 재사용하며 새 측정·DB 연결·적재를 수행하지 않는다.

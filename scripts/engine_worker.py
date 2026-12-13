@@ -30,6 +30,9 @@ SQLITE_BATCH_ROWS = 100_000
 RESULTS = Path(os.environ.get("BENCH_RESULTS", "/results"))
 DATA = Path(os.environ.get("BENCH_DATA", "/data"))
 PROFILE = os.environ.get("BENCH_PROFILE", "baseline")
+# pgrust speaks the Postgres wire protocol and SQL dialect.
+POSTGRES_DIALECT = ("postgres", "pgrust", "pgrust-columnar")
+COLUMNAR_ACCESS_METHOD = "pgrcolumnar"
 
 
 @dataclass(frozen=True)
@@ -39,7 +42,7 @@ class QuerySpec:
 
 
 def rounded(engine: str, expression: str, digits: int) -> str:
-    if engine == "postgres":
+    if engine in POSTGRES_DIALECT:
         if expression.startswith("SUM(") and expression.endswith(")"):
             inner = expression[4:-1]
             expression = f"SUM(CAST({inner} AS NUMERIC))"
@@ -50,7 +53,7 @@ def rounded(engine: str, expression: str, digits: int) -> str:
 def amount_sum(engine: str, column: str) -> str:
     if engine == "clickhouse":
         cents = f"toInt64(round({column} * 100))"
-    elif engine == "postgres":
+    elif engine in POSTGRES_DIALECT:
         cents = f"CAST(ROUND(CAST({column} AS NUMERIC) * 100) AS BIGINT)"
     else:
         cents = f"CAST(ROUND({column} * 100) AS BIGINT)"
@@ -61,7 +64,7 @@ def average_discount(engine: str, column: str) -> str:
     if engine == "clickhouse":
         cents = f"toInt64(round({column} * 100))"
         expression = f"SUM({cents}) / COUNT() / 100.0"
-    elif engine == "postgres":
+    elif engine in POSTGRES_DIALECT:
         cents = f"CAST(ROUND(CAST({column} AS NUMERIC) * 100) AS BIGINT)"
         expression = f"SUM({cents})::NUMERIC / COUNT(*) / 100.0"
     else:
@@ -137,14 +140,14 @@ def dimension_row_values(i: int) -> tuple[int, int, int]:
 def connect(engine: str):
     if engine == "doris":
         return doris_sql.connect()
-    if engine == "postgres":
+    if engine in POSTGRES_DIALECT:
         import psycopg
 
         last_error = None
         for _ in range(30):
             try:
                 return psycopg.connect(
-                    host="postgres",
+                    host=engine,
                     port=5432,
                     user="benchmark",
                     password="benchmark",
@@ -240,8 +243,8 @@ def ddl(engine: str, optimized: bool = False) -> str:
           {index_clause}
         ) ENGINE = MergeTree ORDER BY {order_by}
         """
-    numeric = "BIGINT" if engine == "postgres" else "INTEGER"
-    real = "DOUBLE PRECISION" if engine == "postgres" else "REAL"
+    numeric = "BIGINT" if engine in POSTGRES_DIALECT else "INTEGER"
+    real = "DOUBLE PRECISION" if engine in POSTGRES_DIALECT else "REAL"
     return f"""
     CREATE TABLE {TABLE} (
       id {numeric}, account_id {numeric}, category_id {numeric}, region_id {numeric},
@@ -249,8 +252,29 @@ def ddl(engine: str, optimized: bool = False) -> str:
       event_second {numeric}, is_active {numeric}, status_id {numeric}, source_id {numeric},
       metric_01 {numeric}, metric_02 {numeric}, metric_03 {numeric}, metric_04 {numeric},
       metric_05 {numeric}, metric_06 {numeric}, metric_07 {numeric}, metric_08 {numeric}
-    )
+    ){table_access_method(engine)}
     """
+
+
+def table_access_method(engine: str) -> str:
+    return f" USING {COLUMNAR_ACCESS_METHOD}" if engine == "pgrust-columnar" else ""
+
+
+def register_columnar_access_method(connection, engine: str) -> None:
+    # pgrust needs the columnar access method registered once per database.
+    exists = execute(
+        connection,
+        engine,
+        f"SELECT 1 FROM pg_am WHERE amname = '{COLUMNAR_ACCESS_METHOD}'",
+    )
+    if not exists:
+        execute(
+            connection,
+            engine,
+            f"CREATE ACCESS METHOD {COLUMNAR_ACCESS_METHOD} "
+            "TYPE TABLE HANDLER heap_tableam_handler",
+        )
+        commit(connection, engine)
 
 
 def dimension_ddl(engine: str, optimized: bool = False) -> str:
@@ -262,11 +286,11 @@ def dimension_ddl(engine: str, optimized: bool = False) -> str:
           account_id UInt64, account_tier UInt32, account_region_id UInt32
         ) ENGINE = MergeTree ORDER BY account_id
         """
-    numeric = "BIGINT" if engine == "postgres" else "INTEGER"
+    numeric = "BIGINT" if engine in POSTGRES_DIALECT else "INTEGER"
     return f"""
     CREATE TABLE {DIM_TABLE} (
       account_id {numeric}, account_tier {numeric}, account_region_id {numeric}
-    )
+    ){table_access_method(engine)}
     """
 
 
@@ -333,7 +357,7 @@ def generated_select(
 
         def integer_division(value: str, divisor: int) -> str:
             return f"({value} DIV {divisor})"
-    elif engine == "postgres":
+    elif engine in POSTGRES_DIALECT:
         source = f"generate_series({start}, {end - 1}) AS generated(i)"
         i = "i"
 
@@ -382,7 +406,7 @@ def generated_dimension_select(engine: str, start: int, end: int) -> str:
         source = f"numbers('number'='{end - start}')"
         i = f"(number + {start})"
         tier = f"({i} DIV 1000) % 5"
-    elif engine == "postgres":
+    elif engine in POSTGRES_DIALECT:
         source = f"generate_series({start}, {end - 1}) AS generated(i)"
         i = "i"
         tier = f"({i} / 1000) % 5"
@@ -501,6 +525,8 @@ def setup(engine: str, rows: int, force_reload: bool) -> None:
             if optimized:
                 optimization = apply_optimized_indexes(connection, engine)
         else:
+            if engine == "pgrust-columnar":
+                register_columnar_access_method(connection, engine)
             execute(connection, engine, dimension_ddl(engine, optimized))
             execute(connection, engine, ddl(engine, optimized))
             for start in range(0, DIM_ROWS, CHUNK_ROWS):
@@ -670,7 +696,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--engine",
         required=True,
-        choices=("clickhouse", "duckdb", "sqlite", "postgres", "doris"),
+        choices=("clickhouse", "duckdb", "sqlite", *POSTGRES_DIALECT, "doris"),
     )
     parser.add_argument(
         "--action", required=True, choices=("setup", "validate", "measure")
